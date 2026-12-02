@@ -2,7 +2,19 @@ const element = id => document.getElementById(id);
 const modes = {
   convert: { running: '正在转码', done: '转码完成' },
   trim: { running: '正在剪辑', done: '剪辑完成' },
-  audio: { running: '正在提取音频', done: '音频提取完成' }
+  audio: { running: '正在提取音频', done: '音频提取完成' },
+  budget: { running: '正在按预算压缩', done: '预算压缩完成' },
+  scene: { running: '正在检测场景', done: '场景检测完成' },
+  loudness: { running: '正在分析和标准化响度', done: '响度标准化完成' }
+};
+const outputModes = ['convert', 'trim', 'audio', 'budget', 'loudness'];
+const inputSettings = {
+  budget: { input: 'budget-kib', key: 'limitKiB', valid: value => Number.isInteger(value) && value >= 16 && value <= 20971520,
+    error: '请输入有效的大小上限（至少 16 KiB）。' },
+  scene: { input: 'scene-threshold', key: 'threshold', valid: value => value >= 1 && value <= 100,
+    error: '请输入 1 到 100 之间的场景灵敏度阈值。' },
+  loudness: { input: 'loudness-target', key: 'targetLufs', valid: value => value >= -24 && value <= -12,
+    error: '请输入 -24 到 -12 LUFS 之间的目标响度。' }
 };
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const video = element('preview-video');
@@ -11,6 +23,9 @@ const results = new Map();
 let source = null;
 let busy = null;
 let previewId = null;
+let sceneData = null;
+let loudnessData = null;
+let batchRows = [];
 
 function report(message, diagnostic = '') {
   if (element('state').textContent !== message) element('state').textContent = message;
@@ -46,7 +61,8 @@ function render() {
   element('convert').disabled = !source || Boolean(busy);
   element('audio').disabled = !source?.metadata.audio || Boolean(busy);
   const trimDisabled = !source || Boolean(busy);
-  for (const id of ['trim', 'trim-start', 'trim-end']) element(id).disabled = trimDisabled;
+  for (const id of ['trim', 'trim-start', 'trim-end', 'budget', 'budget-kib', 'scene', 'scene-threshold']) element(id).disabled = trimDisabled;
+  element('loudness-target').disabled = element('loudness').disabled = element('audio').disabled;
   const cancelJob = element('cancel-job');
   cancelJob.hidden = busy?.type !== 'job';
   cancelJob.disabled = !busy?.id || busy?.cancelling;
@@ -55,7 +71,7 @@ function render() {
   cancelImport.disabled = busy?.controller?.signal.aborted ?? false;
 
   element('results-empty').hidden = results.size > 0;
-  for (const mode of Object.keys(modes)) {
+  for (const mode of outputModes) {
     const result = results.get(mode);
     element('output-' + mode).hidden = !result;
     element('save-' + mode).disabled = !result || Boolean(busy);
@@ -63,8 +79,78 @@ function render() {
     const name = element('output-name-' + mode);
     name.textContent = result.name;
     name.title = result.name;
-    element('output-meta-' + mode).textContent = secondsText(result.metadata.duration) + ' · ' + sizeText(result.bytes);
+    const budgetText = result.result?.limitBytes ? ' · 上限 ' + sizeText(result.result.limitBytes) : '';
+    element('output-meta-' + mode).textContent = secondsText(result.metadata.duration) + ' · ' + sizeText(result.bytes) + budgetText;
   }
+  renderAdvanced();
+}
+
+function actionButton(label, listener) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'small';
+  button.textContent = label;
+  button.disabled = Boolean(busy);
+  button.addEventListener('click', listener);
+  return button;
+}
+
+function renderAdvanced() {
+  element('batch-pick').disabled = Boolean(busy) || batchRows.length >= 32;
+  element('batch-start').disabled = Boolean(busy) || !batchRows.some(row => row.input);
+  element('batch-clear').disabled = Boolean(busy) || !batchRows.length;
+  element('batch-cancel').hidden = busy?.type !== 'batch';
+  element('batch-cancel').disabled = !busy?.id || Boolean(busy?.cancelling);
+  const status = { ready: '待处理', queued: '排队中', running: '正在转码', cancelling: '正在取消',
+    cancelled: '已取消', complete: '已完成', failed: '失败' };
+  element('batch-results').replaceChildren(...batchRows.map(row => {
+    const line = document.createElement('li');
+    line.dataset.state = row.job?.state || (row.error ? 'failed' : 'ready');
+    if (row.job) line.dataset.jobId = row.job.id;
+    const info = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = row.name;
+    name.title = row.name;
+    const note = document.createElement('span');
+    note.textContent = row.error || row.job?.error || status[line.dataset.state] +
+      (row.job?.state === 'running' ? ' · ' + row.job.percent + '%' : '') +
+      (row.job?.media ? ' · ' + sizeText(row.job.media.bytes) : '');
+    info.append(name, note);
+    line.append(info);
+    if (row.job?.media) {
+      const save = actionButton('保存 WebM', () => void saveArtifact(row.job.media));
+      save.dataset.batchSave = row.job.id;
+      save.setAttribute('aria-label', '保存 WebM ' + row.name);
+      line.append(save);
+    }
+    return line;
+  }));
+  const summary = element('scene-summary');
+  summary.hidden = !sceneData;
+  summary.textContent = sceneData
+    ? sceneData.cuts.length ? '检测到 ' + sceneData.cuts.length + ' 个切换' : '未检测到切换，可导出完整片段'
+    : '';
+  element('scene-results').replaceChildren(...(sceneData?.scenes ?? []).map((scene, index) => {
+    const line = document.createElement('li');
+    line.dataset.start = String(scene.start);
+    line.dataset.end = String(scene.end);
+    const span = document.createElement('div');
+    span.textContent = secondsText(scene.start) + ' – ' + secondsText(scene.end);
+    const button = actionButton('生成第 ' + (index + 1) + ' 段', () => {
+      element('trim-start').value = String(scene.start);
+      element('trim-end').value = String(scene.end);
+      void run('trim');
+    });
+    button.dataset.sceneIndex = String(index);
+    line.append(span, button);
+    return line;
+  }));
+  const loudnessResult = element('loudness-result');
+  loudnessResult.hidden = !loudnessData;
+  loudnessResult.textContent = loudnessData
+    ? '原音轨 ' + loudnessData.input.integrated.toFixed(2) + ' LUFS · 目标 ' + loudnessData.targetLufs +
+      ' LUFS · 输出 ' + loudnessData.output.integrated.toFixed(2) + ' LUFS · 真峰值 ' + loudnessData.output.peak.toFixed(2) + ' dBTP'
+    : '';
 }
 
 async function call(path, init = {}) {
@@ -98,6 +184,8 @@ function updateSource(item) {
   start.value = '0';
   end.value = String(metadata.duration);
   results.clear();
+  sceneData = null;
+  loudnessData = null;
   for (const mode of Object.keys(modes)) delete element(mode).dataset.jobId;
   setPreview(null);
 }
@@ -119,28 +207,10 @@ async function discardImport(id) {
   }
 }
 
-element('pick').addEventListener('click', async () => {
-  if (busy) return;
-  const operation = { type: 'pick', controller: new AbortController() };
-  busy = operation;
-  render();
-  report('请选择源视频');
-  const { signal } = operation.controller;
-  let upload;
+async function uploadFile(file, signal, notify) {
+  const upload = await send('/api/uploads', { name: file.name, size: file.size }, signal);
+  const route = '/api/uploads/' + upload.id;
   try {
-    if (!globalThis.showOpenFilePicker) throw new Error('当前运行环境未提供系统文件选择器。');
-    const [handle] = await globalThis.showOpenFilePicker();
-    if (!handle) {
-      report('已取消文件选择');
-      return;
-    }
-    const file = await handle.getFile();
-    operation.type = 'import';
-    render();
-    progress(0);
-    report('正在导入视频');
-    upload = await send('/api/uploads', { name: file.name, size: file.size }, signal);
-    const route = '/api/uploads/' + upload.id;
     let offset = 0;
     while (offset < file.size) {
       signal.throwIfAborted();
@@ -151,19 +221,65 @@ element('pick').addEventListener('click', async () => {
       });
       if (receipt.received !== next) throw new Error('导入数据不完整。请重新选择视频。');
       offset = next;
-      progress(Math.min(99, Math.floor(offset / file.size * 100)));
+      notify(Math.min(99, offset / file.size * 100));
     }
-    report('正在读取视频信息');
+    notify(99, true);
     const imported = await json(route + '/complete', { method: 'POST', signal });
     signal.throwIfAborted();
+    return imported;
+  } catch (error) {
+    void discardImport(upload.id);
+    throw error;
+  }
+}
+
+async function pickVideos(multiple) {
+  if (busy) return;
+  const operation = { type: 'pick', controller: new AbortController() };
+  busy = operation;
+  render();
+  report('请选择源视频');
+  const { signal } = operation.controller;
+  try {
+    if (!globalThis.showOpenFilePicker) throw new Error('当前运行环境未提供系统文件选择器。');
+    const handles = multiple ? await globalThis.showOpenFilePicker({ multiple: true }) : await globalThis.showOpenFilePicker();
+    if (!handles.length) {
+      report('已取消文件选择');
+      return;
+    }
+    if (multiple && batchRows.length + handles.length > 32) throw new Error('每批最多添加 32 个视频。');
+    operation.type = 'import';
+    render();
+    progress(0);
+    report('正在导入视频');
+    if (multiple) {
+      for (let index = 0; index < handles.length; index += 1) {
+        const handle = handles[index];
+        const row = { name: handle.name };
+        try {
+          row.input = await uploadFile(await handle.getFile(), signal, value =>
+            progress(Math.floor((index * 100 + value) / handles.length)));
+        } catch (error) {
+          if (signal.aborted) throw error;
+          row.error = String(error.message).split('\n')[0];
+        }
+        batchRows.push(row);
+        render();
+      }
+      progress(100);
+      report('批量选取完成');
+      return;
+    }
+    const imported = await uploadFile(await handles[0].getFile(), signal, (value, inspect) => {
+      progress(Math.floor(value));
+      if (inspect) report('正在读取视频信息');
+    });
     const previous = source;
     updateSource(imported);
-    upload = undefined;
     if (previous) void remove('/api/media/' + previous.id).catch(() => {});
     progress(100);
     report('视频已导入');
   } catch (error) {
-    if (upload) void discardImport(upload.id);
     if (operation.type === 'import') progress(0);
     if (signal.aborted) report('已取消导入');
     else if (error.name === 'AbortError' && operation.type === 'pick') report('已取消文件选择');
@@ -172,7 +288,9 @@ element('pick').addEventListener('click', async () => {
     busy = null;
     render();
   }
-});
+}
+element('pick').addEventListener('click', () => void pickVideos(false));
+element('batch-pick').addEventListener('click', () => void pickVideos(true));
 
 element('cancel-import').addEventListener('click', () => {
   if (busy?.type !== 'import') return;
@@ -207,6 +325,16 @@ async function run(mode) {
       return;
     }
   }
+  const setting = inputSettings[mode];
+  if (setting) {
+    const field = element(setting.input);
+    if (!setting.valid(field.valueAsNumber)) {
+      report(setting.error);
+      field.focus();
+      return;
+    }
+    params[setting.key] = field.valueAsNumber;
+  }
   const operation = { type: 'job', id: null, cancelling: false };
   busy = operation;
   delete element(mode).dataset.jobId;
@@ -230,10 +358,14 @@ async function run(mode) {
       return;
     }
     if (job.state !== 'complete') throw new Error(job.error || '媒体任务失败。');
-    const previous = results.get(mode);
-    results.set(mode, job.media);
-    if (job.media.kind === 'webm') setPreview(job.media);
-    if (previous) void remove(previous.url).catch(() => {});
+    if (mode === 'scene') sceneData = job.result;
+    else {
+      const previous = results.get(mode);
+      results.set(mode, { ...job.media, result: job.result });
+      if (job.media.kind === 'webm') setPreview(job.media);
+      if (previous) void remove(previous.url).catch(() => {});
+    }
+    if (mode === 'loudness') loudnessData = job.result;
     report(modes[mode].done);
   } catch (error) {
     if (operation.id) void remove('/api/jobs/' + operation.id).catch(() => {});
@@ -250,21 +382,69 @@ element('trim-form').addEventListener('submit', event => {
   void run('trim');
 });
 element('audio').addEventListener('click', () => void run('audio'));
-element('cancel-job').addEventListener('click', async () => {
+for (const mode of Object.keys(inputSettings)) element(mode).addEventListener('click', () => void run(mode));
+
+async function runBatch() {
+  const rows = batchRows.filter(row => row.input);
+  if (busy || !rows.length) return;
+  const operation = { type: 'batch', id: null, cancelling: false };
+  busy = operation;
+  delete element('batch-start').dataset.batchId;
+  render();
+  progress(0);
+  report('正在批量转码');
+  try {
+    let batch = await send('/api/batches', { ids: rows.map(row => row.input.id) });
+    operation.id = batch.id;
+    element('batch-start').dataset.batchId = batch.id;
+    for (const row of rows) if (row.job?.media) void remove(row.job.media.url).catch(() => {});
+    for (;;) {
+      const tasks = new Map(batch.tasks.map(job => [job.sourceId, job]));
+      for (const row of rows) row.job = tasks.get(row.input.id);
+      progress(batch.percent);
+      render();
+      if (batch.state !== 'running' && batch.state !== 'cancelling') break;
+      await pause(150);
+      batch = await readJob('/api/batches/' + batch.id);
+    }
+    if (batch.state === 'cancelled') report('批量任务已取消');
+    else if (batch.tasks.some(job => job.state === 'complete')) report('批量转码完成');
+    else report('批量转码失败');
+  } catch (error) {
+    if (operation.id) void remove('/api/batches/' + operation.id).catch(() => {});
+    displayError(error);
+  } finally {
+    busy = null;
+    render();
+  }
+}
+
+element('batch-start').addEventListener('click', () => void runBatch());
+element('batch-clear').addEventListener('click', () => {
+  if (busy) return;
+  for (const row of batchRows) if (row.input) void remove('/api/media/' + row.input.id).catch(() => {});
+  batchRows = [];
+  delete element('batch-start').dataset.batchId;
+  render();
+});
+
+async function cancelOperation(type) {
   const operation = busy;
-  if (operation?.type !== 'job' || !operation.id || operation.cancelling) return;
+  if (operation?.type !== type || !operation.id || operation.cancelling) return;
   operation.cancelling = true;
   report('正在取消任务');
   render();
   try {
-    await remove('/api/jobs/' + operation.id);
+    await remove((type === 'batch' ? '/api/batches/' : '/api/jobs/') + operation.id);
   } catch (error) {
     if (busy !== operation) return;
     operation.cancelling = false;
     displayError(error);
     render();
   }
-});
+}
+element('cancel-job').addEventListener('click', () => void cancelOperation('job'));
+element('batch-cancel').addEventListener('click', () => void cancelOperation('batch'));
 
 function clock(value) {
   const total = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
@@ -340,12 +520,11 @@ element('mute-toggle').addEventListener('click', () => { video.muted = !video.mu
 seek.addEventListener('input', () => {
   if (Number.isFinite(video.duration)) video.currentTime = seek.valueAsNumber;
 });
-for (const mode of ['convert', 'trim']) {
+for (const mode of ['convert', 'trim', 'budget']) {
   element('preview-' + mode).addEventListener('click', () => setPreview(results.get(mode)));
 }
 
-async function save(mode) {
-  const output = results.get(mode);
+async function saveArtifact(output) {
   if (!output || busy) return;
   busy = { type: 'save' };
   render();
@@ -386,5 +565,5 @@ async function save(mode) {
   }
 }
 
-for (const mode of Object.keys(modes)) element('save-' + mode).addEventListener('click', () => void save(mode));
+for (const mode of outputModes) element('save-' + mode).addEventListener('click', () => void saveArtifact(results.get(mode)));
 render();

@@ -107,8 +107,19 @@ progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
 .task button { margin-top: 7px; }
 .error { color: var(--error); margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.bonus { margin-top: 16px; }
+.bonus-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; margin-top: 12px; }
+.bonus-action { padding: 11px 0 0; border-top: 1px solid var(--line); min-width: 0; }
+.bonus-action > .description { margin-top: 4px; }
+.operation-buttons { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 8px 0; }
+.operation-buttons label { display: grid; gap: 2px; color: var(--muted); font-size: 12px; }
+.operation-buttons input {
+  width: 126px; max-width: 100%; border-radius: 6px; border: 1px solid #3b5161; background: var(--page);
+  color: var(--text); padding: 7px; font: inherit; font-size: 14px;
+}
 @media (max-width: 790px) {
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .bonus-grid { grid-template-columns: minmax(0, 1fr); }
   .source { grid-row: 1; }
   .task { grid-row: 3; }
   main { padding: 14px; }

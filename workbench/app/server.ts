@@ -1,6 +1,7 @@
 import { mkdir, open, rm, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import manifest from './package.json';
 
 const vendor = fileURLToPath(new URL('./vendor/bin/', import.meta.url));
 if (!process.env.ACDE_APP_DATA) throw new Error('Missing ACDE_APP_DATA');
@@ -12,10 +13,12 @@ const mediaLimit = 20 * 1024 * 1024 * 1024;
 const uploads = new Map<string, Upload>();
 const media = new Map<string, Media>();
 const jobs = new Map<string, Job>();
+const batches = new Map<string, Batch>();
 const children = new Set<ReturnType<typeof swapProcess>>();
 const allowedFormats = 'mov,matroska,webm,avi,mpeg,mpegts,flv,ogg,asf,mxf,mp3';
-const labels = { convert: '转码', trim: '剪辑', audio: '音频提取' };
+const labels = { convert: '转码', trim: '剪辑', audio: '音频提取', budget: '预算压缩', scene: '场景检测', loudness: '响度标准化' };
 type Mode = keyof typeof labels;
+type Phase = 'queued' | 'running' | 'cancelling' | 'cancelled' | 'complete' | 'failed';
 
 interface BaseFile { id: string; path: string; bytes: number }
 interface Upload extends BaseFile { name: string; received: number; busy: boolean }
@@ -48,14 +51,19 @@ interface Job {
   mode: Mode;
   duration: number;
   start: number;
-  state: 'running' | 'cancelling' | 'cancelled' | 'complete' | 'failed';
+  state: Phase;
   percent: number;
   outTimeUs: number;
   progressEvents: { outTimeUs: number; at: number; phase: string }[];
   kill?: () => void;
   media?: Media;
   error?: string;
+  budgetBytes?: number;
+  threshold?: number;
+  targetLufs?: number;
+  result?: Record<string, unknown>;
 }
+interface Batch { id: string; state: Phase; tasks: { job: Job; input: Media }[] }
 
 class AppError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -93,11 +101,21 @@ function demux(item: BaseFile) {
   return ['-protocol_whitelist', 'file', '-format_whitelist', allowedFormats, '-i', item.path];
 }
 
-async function errorOutput(stream: ReadableStream<Uint8Array>) {
+async function errorOutput(stream: ReadableStream<Uint8Array>, onLine?: (line: string) => void) {
   const decoder = new TextDecoder();
   let tail = '';
-  for await (const part of stream) tail = (tail + decoder.decode(part, { stream: true })).slice(-1800);
-  return (tail + decoder.decode()).trim();
+  let line = '';
+  function read(value: string) {
+    tail = (tail + value).slice(onLine ? -8000 : -1800);
+    if (!onLine) return;
+    const lines = (line + value).split(/\r?\n/);
+    line = (lines.pop() ?? '').slice(-8000);
+    for (const item of lines) onLine(item);
+  }
+  for await (const part of stream) read(decoder.decode(part, { stream: true }));
+  read(decoder.decode());
+  if (line) onLine?.(line);
+  return tail.trim();
 }
 
 async function inspect(item: BaseFile, signal?: AbortSignal): Promise<MediaInfo> {
@@ -139,7 +157,8 @@ function publicJob(job: Job) {
   return {
     id: job.id, mode: job.mode, state: job.state, duration: job.duration, percent: job.percent,
     outTimeUs: job.outTimeUs, progressEvents: job.progressEvents, error: job.error,
-    media: job.media && publicMedia(job.media)
+    media: job.media && media.has(job.media.id) ? publicMedia(job.media) : undefined,
+    result: job.result
   };
 }
 
@@ -212,7 +231,7 @@ async function completeUpload(request: Request, upload: Upload) {
   }
 }
 
-async function collectProgress(job: Job, stream: ReadableStream<Uint8Array>) {
+async function collectProgress(job: Job, stream: ReadableStream<Uint8Array>, start: number, width: number) {
   const decoder = new TextDecoder();
   let pending = '';
   let time = 0;
@@ -228,39 +247,137 @@ async function collectProgress(job: Job, stream: ReadableStream<Uint8Array>) {
       }
       if (!line.startsWith('progress=')) continue;
       job.outTimeUs = time;
-      job.percent = Math.min(99, Math.floor(time / (job.duration * 1e6) * 100));
+      job.percent = Math.max(job.percent, Math.min(99, start + Math.floor(Math.min(1, time / (job.duration * 1e6)) * width)));
       job.progressEvents.push({ outTimeUs: time, at: Date.now(), phase: line.slice(9) });
       if (job.progressEvents.length > 256) job.progressEvents.shift();
     }
   }
 }
 
+const audioMap = (input: Media) => input.metadata.audio ? ['-map', '0:' + input.metadata.audio.index] : [];
+const videoMap = (input: Media) => ['-map', '0:' + input.metadata.video!.index];
+const vp9 = ['-c:v', 'libvpx-vp9', '-threads', '4', '-deadline', 'good', '-cpu-used', '5', '-row-mt', '1'];
+const stripMetadata = ['-map_metadata', '-1', '-map_chapters', '-1'];
+
+async function runPass(job: Job, args: string[], start = 0, width = 100, onLine?: (line: string) => void) {
+  const child = launch('ffmpeg', [
+    '-hide_banner', '-v', onLine ? 'info' : 'error', '-nostats', '-nostdin', '-n',
+    '-stats_period', '0.15', '-progress', 'pipe:1', '-threads', '2', ...args
+  ]);
+  job.kill = () => stop(child);
+  const [code, diagnostic] = await Promise.all([
+    child.exited, errorOutput(child.stderr, onLine), collectProgress(job, child.stdout, start, width)
+  ]);
+  if (job.state === 'running' && code !== 0) fail(labels[job.mode] + '失败。' + (diagnostic ? '\n' + diagnostic : ''), 422);
+  return diagnostic;
+}
+
+async function detectScenes(job: Job, input: Media) {
+  const cuts: { time: number; score: number }[] = [];
+  let limitReached = false;
+  await runPass(job, [
+    ...demux(input), ...videoMap(input), '-an',
+    '-vf', 'setpts=PTS-STARTPTS,scdet=t=' + job.threshold, '-f', 'null', '-'
+  ], 0, 100, line => {
+    const match = /lavfi\.scd\.score:\s*([\d.]+),\s*lavfi\.scd\.time:\s*([\d.]+)/.exec(line);
+    if (!match) return;
+    const [score, time] = match.slice(1).map(Number);
+    if (!(time > 0 && time < job.duration)) return;
+    if (cuts.length >= 500) { limitReached = true; return; }
+    if (cuts.at(-1)?.time === time) return;
+    cuts.push({ time, score });
+  });
+  if (job.state !== 'running') return;
+  if (limitReached) fail('检测到超过 500 个切换，请提高场景阈值后重试。', 422);
+  const boundaries = [0, ...cuts.map(cut => cut.time), job.duration];
+  job.result = {
+    threshold: job.threshold, cuts,
+    scenes: boundaries.slice(0, -1).map((start, index) => ({ start, end: boundaries[index + 1] }))
+  };
+  Object.assign(job, { state: 'complete', percent: 100 });
+}
+
+async function compressToBudget(job: Job, input: Media, path: string) {
+  const budget = job.budgetBytes!;
+  const available = Math.floor((budget - Math.max(4096, budget * .05)) * 8 / job.duration);
+  const soundRate = input.metadata.audio ? Math.min(48000, Math.max(6000, Math.floor(available * .25))) : 0;
+  let videoRate = available - soundRate;
+  if (videoRate < 6000) fail('所设上限过小，无法保留完整时长。请增大上限。', 422);
+  const attempts: { videoBitrate: number; bytes: number }[] = [];
+  job.result = { limitBytes: budget, attempts };
+  const sound = soundRate ? [...audioMap(input), '-c:a', 'libopus', '-ac', '1', '-b:a', String(soundRate), '-vbr', 'off'] : ['-an'];
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await runPass(job, [
+      ...demux(input), ...videoMap(input), ...sound, ...vp9,
+      '-b:v', String(videoRate), '-maxrate', String(videoRate), '-bufsize', String(videoRate * 2),
+      '-pix_fmt', 'yuv420p', ...stripMetadata, path
+    ], attempt * 24, 24);
+    if (job.state !== 'running') return;
+    const { size } = await stat(path);
+    attempts.push({ videoBitrate: videoRate, bytes: size });
+    if (size <= budget) return;
+    await clean(path);
+    const audioBytes = soundRate * job.duration / 8;
+    videoRate = Math.floor(videoRate * Math.min(.8, (budget - audioBytes) / Math.max(1, size - audioBytes) * .9));
+    if (videoRate < 6000) break;
+  }
+  if (job.state === 'running') fail('四轮以内未能在保留完整时长时满足上限。请增大预算。', 422);
+}
+
+function loudnessStats(log: string) {
+  const match = /\{\s*"input_i"\s*:[^{}]+\}/g;
+  const stats = [...log.matchAll(match)].at(-1)?.[0];
+  if (!stats) fail('FFmpeg 未返回响度测量。', 422);
+  const values = JSON.parse(stats);
+  const result = { integrated: Number(values.input_i), peak: Number(values.input_tp), range: Number(values.input_lra),
+    threshold: Number(values.input_thresh), offset: Number(values.target_offset) };
+  if (!Object.values(result).every(Number.isFinite)) fail('音轨接近静音或过短，无法计算有效响度。', 422);
+  return result;
+}
+
+async function normalizeLoudness(job: Job, input: Media, target: BaseFile) {
+  const filter = `loudnorm=I=${job.targetLufs}:LRA=11:TP=-1.5`;
+  const info = () => {};
+  const analysis = await runPass(job, [
+    ...demux(input), ...audioMap(input), '-vn', '-af', filter + ':print_format=json', '-f', 'null', '-'
+  ], 0, 30, info);
+  if (job.state !== 'running') return;
+  const measured = loudnessStats(analysis);
+  const parameters = `:measured_I=${measured.integrated}:measured_LRA=${measured.range}:measured_TP=${measured.peak}:measured_thresh=${measured.threshold}:offset=${measured.offset}:linear=true`;
+  await runPass(job, [
+    ...demux(input), ...audioMap(input), '-vn', '-af', filter + parameters,
+    '-ar', '48000', '-c:a', 'libmp3lame', '-b:a', '192k', ...stripMetadata, target.path
+  ], 30, 48);
+  if (job.state !== 'running') return;
+  const normalized = await runPass(job, [
+    ...demux(target), '-vn', '-af', filter + ':print_format=json', '-f', 'null', '-'
+  ], 78, 20, info);
+  if (job.state !== 'running') return;
+  job.result = { targetLufs: job.targetLufs, input: measured, output: loudnessStats(normalized) };
+}
+
 async function execute(job: Job, input: Media) {
-  const kind = job.mode === 'audio' ? 'mp3' : 'webm';
+  const kind = job.mode === 'audio' || job.mode === 'loudness' ? 'mp3' : 'webm';
   const path = join(workspace, job.id + '.' + kind);
   const target = { id: job.id, path, bytes: 0 };
   try {
-    const head = ['-hide_banner', '-v', 'error', '-nostdin', '-n', '-stats_period', '0.15', '-progress', 'pipe:1', '-threads', '2'];
-    const seek = job.mode === 'trim' ? ['-ss', String(job.start)] : [];
-    const length = job.mode === 'trim' ? ['-t', String(job.duration)] : [];
-    const sound = input.metadata.audio ? ['-map', '0:' + input.metadata.audio.index] : [];
-    const codecs = kind === 'mp3'
-      ? [...sound, '-vn', '-c:a', 'libmp3lame', '-b:a', '192k']
-      : ['-map', '0:' + input.metadata.video!.index, ...sound, '-c:v', 'libvpx-vp9', '-threads', '4',
-        '-deadline', 'good', '-cpu-used', '5', '-row-mt', '1', '-crf', '32', '-b:v', '0',
-        '-pix_fmt', 'yuv420p', '-c:a', 'libopus', '-b:a', '128k'];
-    const child = launch('ffmpeg', [
-      ...head, ...seek, ...demux(input), ...length, ...codecs, '-map_metadata', '-1', '-map_chapters', '-1', path
-    ]);
-    job.kill = () => stop(child);
-    const [code, diagnostic] = await Promise.all([
-      child.exited, errorOutput(child.stderr), collectProgress(job, child.stdout)
-    ]);
-    if (job.state === 'cancelling') return;
-    if (code !== 0) fail(labels[job.mode] + '失败。' + (diagnostic ? '\n' + diagnostic : ''), 422);
+    if (job.mode === 'scene') { await detectScenes(job, input); return; }
+    if (job.mode === 'budget') await compressToBudget(job, input, path);
+    else if (job.mode === 'loudness') await normalizeLoudness(job, input, target);
+    else {
+      const seek = job.mode === 'trim' ? ['-ss', String(job.start)] : [];
+      const length = job.mode === 'trim' ? ['-t', String(job.duration)] : [];
+      const sound = audioMap(input);
+      const codecs = kind === 'mp3'
+        ? [...sound, '-vn', '-c:a', 'libmp3lame', '-b:a', '192k']
+        : [...videoMap(input), ...sound, ...vp9, '-crf', '32', '-b:v', '0',
+          '-pix_fmt', 'yuv420p', '-c:a', 'libopus', '-b:a', '128k'];
+      await runPass(job, [...seek, ...demux(input), ...length, ...codecs, ...stripMetadata, path]);
+    }
+    if (job.state !== 'running') return;
     const size = await stat(path);
     if (job.state !== 'running') return;
-    const suffix = { convert: '-webm', trim: '-片段', audio: '-音频' }[job.mode];
+    const suffix = { convert: '-webm', trim: '-片段', audio: '-音频', budget: '-预算', loudness: '-标准响度' }[job.mode];
     const stem = input.name.replace(/\.[^.]+$/, '') || '视频';
     const inspection = new AbortController();
     job.kill = () => inspection.abort();
@@ -284,29 +401,115 @@ async function execute(job: Job, input: Media) {
   }
 }
 
-async function startJob(request: Request) {
-  const { id, mode, start, end } = await request.json();
-  if (mode !== 'convert' && mode !== 'trim' && mode !== 'audio') fail('未知的媒体操作。');
-  const input = media.get(id);
-  if (!input || input.kind !== 'source') return fail('请先选择视频。', 404);
-  if (Array.from(jobs.values()).some(job => job.state === 'running' || job.state === 'cancelling')) {
+const pending = (state: Phase) => ['queued', 'running', 'cancelling'].includes(state);
+function sourceMedia(id: unknown) {
+  const input = typeof id === 'string' ? media.get(id) : undefined;
+  return input?.kind === 'source' ? input : fail('请先选择视频。', 404);
+}
+function ensureIdle() {
+  if ([...jobs.values()].some(job => pending(job.state)) || [...batches.values()].some(batch => pending(batch.state))) {
     fail('已有任务正在运行。', 409);
   }
-  if (mode === 'audio' && !input.metadata.audio) fail('这个视频没有可提取的音轨。', 422);
+}
+
+function makeJob(input: Media, mode: Mode, options: Record<string, unknown>) {
+  const { start, end, limitKiB, threshold, targetLufs } = options;
+  if ((mode === 'audio' || mode === 'loudness') && !input.metadata.audio) fail('这个视频没有可提取的音轨。', 422);
   if (mode === 'trim' && (typeof start !== 'number' || typeof end !== 'number' ||
     !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > input.metadata.duration + 0.001)) {
     fail('请输入有效的起止时间，结束时间不能超过视频时长。');
   }
+  if (mode === 'budget' && (typeof limitKiB !== 'number' || !Number.isSafeInteger(limitKiB) || limitKiB < 16 || limitKiB > mediaLimit / 1024)) {
+    fail('请输入有效的大小上限（至少 16 KiB）。');
+  }
+  if (mode === 'scene' && (typeof threshold !== 'number' || !Number.isFinite(threshold) || threshold < 1 || threshold > 100)) {
+    fail('请输入 1 到 100 之间的场景灵敏度阈值。');
+  }
+  if (mode === 'loudness' && (typeof targetLufs !== 'number' || !Number.isFinite(targetLufs) || targetLufs < -24 || targetLufs > -12)) {
+    fail('请输入 -24 到 -12 LUFS 之间的目标响度。');
+  }
   const job: Job = {
-    id: crypto.randomUUID(), source: input.id, mode, start: mode === 'trim' ? start : 0,
-    duration: mode === 'trim' ? Math.min(end, input.metadata.duration) - start : input.metadata.duration,
-    state: 'running', percent: 0, outTimeUs: 0, progressEvents: []
+    id: crypto.randomUUID(), source: input.id, mode, start: mode === 'trim' ? Number(start) : 0,
+    duration: mode === 'trim' ? Math.min(Number(end), input.metadata.duration) - Number(start) : input.metadata.duration,
+    state: 'queued', percent: 0, outTimeUs: 0, progressEvents: [],
+    budgetBytes: mode === 'budget' ? Number(limitKiB) * 1024 : undefined,
+    threshold: mode === 'scene' ? Number(threshold) : undefined,
+    targetLufs: mode === 'loudness' ? Number(targetLufs) : undefined
   };
   if (!(job.duration > 0)) fail('剪辑时长须大于零。');
+  return job;
+}
+
+function cancel(job: Job) {
+  if (job.state === 'queued') job.state = 'cancelled';
+  else if (job.state === 'running') {
+    job.state = 'cancelling';
+    job.kill?.();
+  }
+}
+
+async function startJob(request: Request) {
+  const options = await request.json();
+  if (!options || typeof options.mode !== 'string' || !Object.hasOwn(labels, options.mode)) fail('未知的媒体操作。');
+  const input = sourceMedia(options.id);
+  ensureIdle();
+  const job = makeJob(input, options.mode, options);
   jobs.set(job.id, job);
+  job.state = 'running';
   void execute(job, input);
   return apiJson(publicJob(job), 202);
 }
+
+function publicBatch(batch: Batch) {
+  const tasks = batch.tasks.map(({job, input}) => ({ sourceId: input.id, name: input.name, ...publicJob(job) }));
+  const total = tasks.reduce((sum, task) => sum + (pending(task.state) ? task.percent : 100), 0);
+  return { id: batch.id, state: batch.state, tasks, percent: Math.floor(total / tasks.length) };
+}
+
+async function executeBatch(batch: Batch) {
+  for (const {job, input} of batch.tasks) {
+    if (job.state !== 'queued') continue;
+    if (batch.state !== 'running') { cancel(job); continue; }
+    job.state = 'running';
+    await execute(job, input);
+  }
+  batch.state = batch.state === 'cancelling' ? 'cancelled' : 'complete';
+}
+
+async function startBatch(request: Request) {
+  const payload = await request.json();
+  const ids = payload?.ids;
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > 32 || new Set(ids).size !== ids.length) {
+    fail('请选择 1 到 32 个不同的视频。');
+  }
+  ensureIdle();
+  const tasks = ids.map(id => {
+    const input = sourceMedia(id);
+    return { job: makeJob(input, 'convert', {}), input };
+  });
+  const batch: Batch = { id: crypto.randomUUID(), state: 'running', tasks };
+  batches.set(batch.id, batch);
+  for (const {job} of tasks) jobs.set(job.id, job);
+  void executeBatch(batch);
+  return apiJson(publicBatch(batch), 202);
+}
+
+const capabilities = {
+  application: manifest.name, version: manifest.version, officialActions: 'WAITING_FOR_OFFICIAL_API',
+  contract: 'ffmpeg-workbench:1',
+  operations: {
+    probe: { method: 'POST', path: '/api/uploads/:id/complete' },
+    convert: { method: 'POST', path: '/api/jobs', params: { id: 'source-id', mode: 'convert' } },
+    trim: { method: 'POST', path: '/api/jobs', params: { id: 'source-id', mode: 'trim', start: 'seconds', end: 'seconds' } },
+    audio: { method: 'POST', path: '/api/jobs', params: { id: 'source-id', mode: 'audio' } },
+    budget: { method: 'POST', path: '/api/jobs', params: { id: 'source-id', mode: 'budget', limitKiB: 'integer' } },
+    scene: { method: 'POST', path: '/api/jobs', params: { id: 'source-id', mode: 'scene', threshold: 'number' } },
+    loudness: { method: 'POST', path: '/api/jobs', params: { id: 'source-id', mode: 'loudness', targetLufs: 'number' } },
+    batch: { method: 'POST', path: '/api/batches', params: { ids: 'source-id[]' } }
+  },
+  status: { method: 'GET', paths: ['/api/jobs/:id', '/api/batches/:id'] },
+  cancel: { method: 'DELETE', paths: ['/api/jobs/:id', '/api/batches/:id'] }
+};
 
 function serveMedia(request: Request, item: Media) {
   const header = request.headers.get('range');
@@ -337,7 +540,7 @@ function serveMedia(request: Request, item: Media) {
 
 async function discard(item: Media) {
   const related = [...jobs.values()].filter(job => job.source === item.id || job.media?.id === item.id);
-  if (related.some(job => job.state === 'running' || job.state === 'cancelling')) {
+  if (related.some(job => pending(job.state))) {
     fail('当前文件仍在使用。', 409);
   }
   const files = [...media.values()].filter(file => file.id === item.id || file.owner === item.id);
@@ -359,9 +562,23 @@ const server = Bun.serve({
     const method = request.method;
     try {
       if (prefix !== 'api' || extra.length) return apiJson({ error: '操作不存在。' }, 404);
-      if (resource === 'health' && !id && method === 'GET') return apiJson({ ok: true, version: '1.0.0' });
+      if (resource === 'health' && !id && method === 'GET') return apiJson({ ok: true, version: manifest.version });
+      if (resource === 'capabilities' && !id && method === 'GET') return apiJson(capabilities);
       if (resource === 'uploads' && !id && method === 'POST') return await startUpload(request);
       if (resource === 'jobs' && !id && method === 'POST') return await startJob(request);
+      if (resource === 'batches' && !id && method === 'POST') return await startBatch(request);
+      if (resource === 'batches' && id && !action) {
+        const batch = batches.get(id);
+        if (!batch) return apiJson({ error: '批量任务不存在。' }, 404);
+        if (method === 'GET') return apiJson(publicBatch(batch));
+        if (method === 'DELETE') {
+          if (batch.state === 'running') {
+            batch.state = 'cancelling';
+            for (const {job} of batch.tasks) cancel(job);
+          }
+          return apiJson(publicBatch(batch));
+        }
+      }
       if (resource === 'uploads' && id) {
         const upload = uploads.get(id);
         if (!upload) return apiJson({ error: '导入会话已结束。' }, 404);
@@ -379,10 +596,7 @@ const server = Bun.serve({
         if (!job) return apiJson({ error: '任务已结束或不存在。' }, 404);
         if (method === 'GET') return apiJson(publicJob(job));
         if (method === 'DELETE') {
-          if (job.state === 'running') {
-            job.state = 'cancelling';
-            job.kill?.();
-          }
+          cancel(job);
           return apiJson(publicJob(job));
         }
       }
@@ -405,7 +619,8 @@ const server = Bun.serve({
 async function shutdown() {
   if (closed) return;
   closed = true;
-  for (const job of jobs.values()) if (job.state === 'running') job.state = 'cancelling';
+  for (const batch of batches.values()) if (batch.state === 'running') batch.state = 'cancelling';
+  for (const job of jobs.values()) cancel(job);
   const active = [...children];
   for (const child of active) stop(child);
   await Promise.allSettled(active.map(child => child.exited));

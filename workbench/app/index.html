@@ -85,6 +85,15 @@
             <div><strong id="output-name-audio"></strong><span id="output-meta-audio"></span></div>
             <button type="button" id="save-audio" class="small">保存 MP3</button>
           </li>
+          <li id="output-budget" hidden>
+            <div><strong id="output-name-budget"></strong><span id="output-meta-budget"></span></div>
+            <button type="button" id="preview-budget" class="small">预览压缩视频</button>
+            <button type="button" id="save-budget" class="small">保存压缩视频</button>
+          </li>
+          <li id="output-loudness" hidden>
+            <div><strong id="output-name-loudness"></strong><span id="output-meta-loudness"></span></div>
+            <button type="button" id="save-loudness" class="small">保存标准化 MP3</button>
+          </li>
         </ul>
       </section>
       <section class="panel task" aria-labelledby="task-heading">
@@ -96,6 +105,49 @@
         <button type="button" id="cancel-import" class="small" hidden>取消导入</button>
       </section>
     </div>
+    <section class="panel bonus" aria-labelledby="bonus-heading">
+      <div class="section-head"><h2 id="bonus-heading">批量与精细处理</h2></div>
+      <div class="bonus-grid">
+        <section class="bonus-action" aria-labelledby="batch-heading">
+          <h3 id="batch-heading">批量转码</h3>
+          <p class="description">将最多 32 个视频依次转码，每个文件单独保存。</p>
+          <div class="operation-buttons">
+            <button type="button" id="batch-pick">选择多个视频</button>
+            <button type="button" id="batch-start" disabled>开始批量转码</button>
+            <button type="button" id="batch-clear" class="small" disabled>清空队列</button>
+            <button type="button" id="batch-cancel" class="small" hidden>取消批量任务</button>
+          </div>
+          <ul id="batch-results" class="output-list" aria-label="批量队列"></ul>
+        </section>
+        <section class="bonus-action" aria-labelledby="budget-heading">
+          <h3 id="budget-heading">限制输出大小</h3>
+          <p class="description">保持完整时长，按实际文件大小核对预算。</p>
+          <div class="operation-buttons">
+            <label for="budget-kib">大小上限（KiB）<input type="number" id="budget-kib" min="16" max="20971520" value="1024" step="1" disabled></label>
+            <button type="button" id="budget" disabled>预算压缩</button>
+          </div>
+        </section>
+        <section class="bonus-action" aria-labelledby="scene-heading">
+          <h3 id="scene-heading">按场景剪辑</h3>
+          <p class="description">检测画面变化并生成时间段。阈值越低，检测越灵敏。</p>
+          <div class="operation-buttons">
+            <label for="scene-threshold">场景阈值<input type="number" id="scene-threshold" min="1" max="100" value="10" step="any" disabled></label>
+            <button type="button" id="scene" disabled>检测场景</button>
+          </div>
+          <p id="scene-summary" class="description" role="status" hidden></p>
+          <ul id="scene-results" class="output-list" aria-label="检测到的场景"></ul>
+        </section>
+        <section class="bonus-action" aria-labelledby="loudness-heading">
+          <h3 id="loudness-heading">统一音轨响度</h3>
+          <p class="description">显示原音轨与标准化 MP3 的实测 LUFS 和真峰值。</p>
+          <div class="operation-buttons">
+            <label for="loudness-target">目标响度（LUFS）<input type="number" id="loudness-target" min="-24" max="-12" value="-16" step="any" disabled></label>
+            <button type="button" id="loudness" disabled>分析并标准化</button>
+          </div>
+          <p id="loudness-result" class="description" role="status" hidden></p>
+        </section>
+      </div>
+    </section>
   </main>
   <script type="module" src="./app.js"></script>
 </body>

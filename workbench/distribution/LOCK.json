@@ -4,8 +4,8 @@
   "tag": "n8.1",
   "commit": "9047fa1b084f76b1b4d065af2d743df1b40dfb56",
   "binaries": {
-    "ffmpeg": "ce3d345dc11c051b3f106e156f916159b295a944e3daf28f962b29f5f57e8040",
-    "ffprobe": "72d9881e2ff035524602ae9d8a24ab5ffb46493fdc36d9b1ea03d4d3df69ef2f"
+    "ffmpeg": "b23f68b04ab0ed995ecf17652cbaff2bd24a42b7393d2d4925dd45310497c986",
+    "ffprobe": "df10a76ed26716a4c2aef6f61eb0caab28ad2abc71771ee16530451ecc1f5773"
   },
   "materials": {
     "codec-sources.json": "1d06a3c1a81e3650a34b200bc75848e6a0392ec34e87b7143f48f344c700a976",
@@ -18,10 +18,10 @@
     "licenses/libmp3lame-dev.copyright": "f0e4c5098ffedad31473eec38810c26409223858fb8d63dd7685bf225f96bc5d",
     "licenses/libopus-dev.copyright": "893be2dfc7b9d827675d69c43e1f172a89ef10d3745ffd15a48514c08470cace",
     "licenses/libvpx-dev.copyright": "d1a1b1f5d4545ebc7d4b9cad97569b0caf2ceb4f28e761d10642eb5cae46fdb4",
-    "rebuild-native.sh": "c10e344c85fd275f84e336b1a3df677d62a8dd207107ba0f9f57c471e211d74e",
-    "REBUILD.md": "431291efc46b9cc1a008b41a26dc7a61278ae5c28422d6a2ae4e6baeef8474ff",
-    "relink/ffmpeg-8.1-relink.tar.gz": "f5e6f78dd1d1b16c007c801b009abcee66bd41c95f18cf602a38d1d23fa211ba",
-    "relink/verification.json": "26a2f0deb92f7921768562838599e9e9153f8ed832e081f4c4b87082b37b98c7",
+    "rebuild-native.sh": "3ae6494a0485b0e6c150b8cf4a6c82c46d92b6e4e55a3a459c9e2f12524974f9",
+    "REBUILD.md": "d14c02055642110dd3ec8d0baa75ab141566055b495c3cfa74b02b23e35e3d45",
+    "relink/ffmpeg-8.1-relink.tar.gz": "5e1e67373eb6a8b62b218cb2702c87c5df5e4ac9ee48cb835e1a28ad6f653a42",
+    "relink/verification.json": "081c0ed7a8e2123ee479cd7c6d9cb48c172147bee10fd6519b7b103b83a4b3f7",
     "sources/ffmpeg-8.1.tar.xz": "b072aed6871998cce9b36e7774033105ca29e33632be5b6347f3206898e0756a",
     "sources/lame_3.100-6build1.debian.tar.xz": "49e2130db68031586cd42a1af23b0b0d722d0aeeebfce07f8b8e2adabf7cdc68",
     "sources/lame_3.100-6build1.dsc": "5e3b3dad91b659e2b8cd7962f1978a5bd1fc3381d1dcb00823ca85292fcd8402",

@@ -19,8 +19,9 @@ for key,sha in locked["materials"].items():
     path=root/"distribution"/key
     if digest(path)!=sha:raise ValueError("Distribution material changed: "+key)
 manifest=json.loads((package/"package.json").read_bytes())
+source_manifest=json.loads((root/"app/package.json").read_bytes())
 app=next(x for x in manifest["acde"]["apps"] if x["id"]=="ffmpeg-workbench")
-if manifest["version"]!="1.0.0" or not (package/"web/index.html").is_file() or not (package/"backend/server.js").is_file():
+if manifest["version"]!=source_manifest["version"] or not (package/"web/index.html").is_file() or not (package/"backend/server.js").is_file():
     raise ValueError("Incomplete acdev package")
 bundle=package/"backend/server.js";content=bundle.read_bytes()
 content,count=re.subn(rb"(?m)^// [^\r\n]*acde-backend-[a-zA-Z0-9_-]+/acde-server\.mjs\r?$",b"// acde-backend/acde-server.mjs",content)
@@ -52,7 +53,7 @@ sums={f:digest(package/f) for f in modes}
 (package/"CONTENTS.sha256").write_text("".join(sha+"  "+name+"\n" for name,sha in sorted(sums.items())))
 modes["CONTENTS.sha256"]=0o644
 sums["CONTENTS.sha256"]=digest(package/"CONTENTS.sha256")
-name="ffmpeg-workbench-1.0.0-linux-x86_64.tar.gz"
+name=f"ffmpeg-workbench-{source_manifest['version']}-linux-x86_64.tar.gz"
 with tempfile.TemporaryDirectory(dir=out) as tmp:
     archive=Path(tmp)/name
     with archive.open("wb") as f, gzip.GzipFile(fileobj=f,filename="",mode="wb",mtime=0,compresslevel=6) as zipped, tarfile.open(fileobj=zipped,mode="w",format=tarfile.GNU_FORMAT) as tar:

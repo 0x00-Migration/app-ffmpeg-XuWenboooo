@@ -33,9 +33,9 @@ flags=(
   --enable-demuxer=mov,matroska,aac,wav,mp3
   --enable-muxer=webm,mp3,wav,null,mp4,adts
   --enable-decoder=h264,aac,vp9,opus,pcm_s16le,mp3
-  --enable-encoder=libvpx_vp9,libopus,libmp3lame,pcm_s16le,aac
+  --enable-encoder=libvpx_vp9,libopus,libmp3lame,pcm_s16le,aac,wrapped_avframe
   --enable-parser=h264,aac,vp9,opus,mpegaudio
-  --enable-filter=buffer,buffersink,abuffer,abuffersink,format,aformat,scale,aresample,null,anull,trim,atrim,setpts,asetpts,transpose,hflip,vflip
+  --enable-filter=buffer,buffersink,abuffer,abuffersink,format,aformat,scale,aresample,null,anull,trim,atrim,setpts,asetpts,transpose,hflip,vflip,scdet,loudnorm
 )
 
 "$work/ffmpeg-$version/configure" "${flags[@]}"
