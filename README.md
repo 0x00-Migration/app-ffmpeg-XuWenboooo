@@ -1,4 +1,4 @@
-# FFmpeg 媒体工作台 1.1.0
+# FFmpeg 媒体工作台 1.1.1
 
 面向 Dopame OS Linux x86_64 的本地视频工具。用系统文件选择器导入视频，查看时长、分辨率与编码，转换 WebM、按区间剪辑，或保存 MP3 音轨。
 
@@ -15,7 +15,7 @@ python3 packaging/verify.py
 
 桌面可直接安装生成的 SDK 目录。在正常 Dopame 会话运行 `acdev install .acde`，然后从应用列表打开“FFmpeg 媒体工作台”。保留安装所引用的目录。指定自定义 SDK 输出目录时使用 `FFMPEG_ACDEV_OUT="$PWD/custom" acdev build --out "$PWD/custom"`。
 
-同一次构建还会生成 `release/ffmpeg-workbench-1.1.0-linux-x86_64.tar.gz`。候选归档 SHA-256 见 [发布锁](packaging/RELEASE.json)。在来宾解包后运行 `sh ffmpeg-workbench/install.sh`。安装器校验包内文件并把应用放入按内容固定的用户目录。SDK 目录由 acdev 生成，独立归档另含安装脚本和校验清单。核验脚本逐文件比较两个输出并核验 ELF 的执行权限。
+同一次构建还会生成 `release/ffmpeg-workbench-1.1.1-linux-x86_64.tar.gz`。候选归档 SHA-256 见 [发布锁](packaging/RELEASE.json)。在来宾解包后运行 `sh ffmpeg-workbench/install.sh`。安装器校验包内文件并把应用放入按内容固定的用户目录。SDK 目录由 acdev 生成，独立归档另含安装脚本和校验清单。核验脚本逐文件比较两个输出并核验 ELF 的执行权限。
 
 ## 上游、适配与服务
 
@@ -39,7 +39,7 @@ python3 packaging/verify.py
 | 将起止时间设为 5.3、9.1 秒，剪辑后用系统对话框另存 | 外部读回为 3.808 秒，五个采样帧分别对齐源片第 159、168、204、255、272 帧 |
 | 点击“提取 MP3”，指定系统保存位置，随后从该位置重新打开 | 单音轨 48 kHz MP3，36.048 秒，包含源片 768 Hz 校准音；用户保存文件与外部读回摘要一致 |
 
-关闭前保存需要保留的结果。表内具体数值来自基础版 1.0.0 的双来宾记录，1.1.0 独立复验应绑定新的候选归档 SHA-256。 [验收驱动与复跑方法](workbench/validation/README.md)
+关闭前保存需要保留的结果。表内具体数值来自基础版 1.0.0 的双来宾记录，1.1.1 独立复验应绑定新的候选归档 SHA-256。 [验收驱动与复跑方法](workbench/validation/README.md)
 
 ## 新功能、总管与 AI 工具
 

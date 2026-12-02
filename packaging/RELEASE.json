@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
-  "archive": "ffmpeg-workbench-1.1.0-linux-x86_64.tar.gz",
-  "sha256": "5dfe7363260ac5284318c5422942aa823518bd6d2a3cd30f8d74d2ead5dc8075"
+  "version": "1.1.1",
+  "archive": "ffmpeg-workbench-1.1.1-linux-x86_64.tar.gz",
+  "sha256": "3fb5fad209eecc9e4852a9489b524ffcd325fd79cac5d355bbdc366f300e20e0"
 }

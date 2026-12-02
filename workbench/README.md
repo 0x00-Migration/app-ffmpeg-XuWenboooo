@@ -1,4 +1,4 @@
-# FFmpeg 媒体工作台 1.1.0
+# FFmpeg 媒体工作台 1.1.1
 
 Dopame OS x86_64 的本地视频工具。界面操作会启动随包 FFmpeg 8.1、FFprobe 8.1。可选择本地视频，转换 WebM、剪出片段或提取 MP3。
 
@@ -7,7 +7,7 @@ Dopame OS x86_64 的本地视频工具。界面操作会启动随包 FFmpeg 8.1�
 在普通用户的 Dopame OS 会话中运行以下命令。安装器核对包内清单，将文件复制到用户数据目录下的稳定位置，再调用官方 acdev 安装。可在桌面应用列表打开“FFmpeg 媒体工作台”。
 
 ```sh
-tar -xzf ffmpeg-workbench-1.1.0-linux-x86_64.tar.gz
+tar -xzf ffmpeg-workbench-1.1.1-linux-x86_64.tar.gz
 sh ffmpeg-workbench/install.sh
 ```
 
@@ -25,7 +25,7 @@ sh ffmpeg-workbench/install.sh
 
 ```sh
 bash scripts/build.sh
-sha256sum dist/ffmpeg-workbench-1.1.0-linux-x86_64.tar.gz
+sha256sum dist/ffmpeg-workbench-1.1.1-linux-x86_64.tar.gz
 ```
 
 构建脚本调用官方构建器，把两个 ELF 装入包内后端目录，检查成包字节、ELF 架构、执行位、动态依赖、资源摘要及静态链接材料。dist/build-audit.json 记录结果。源码工作目录中的 distribution/ 对应解包后的 distribution-source/，许可文本位于 licenses/。用其中的 rebuild-native.sh 从 FFmpeg 上游源码构建可替换命令；用 relink/ 的对象材料离线重新链接发布的两个程序。

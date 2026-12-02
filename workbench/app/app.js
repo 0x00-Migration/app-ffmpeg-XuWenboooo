@@ -142,6 +142,7 @@ function renderAdvanced() {
       void run('trim');
     });
     button.dataset.sceneIndex = String(index);
+    button.setAttribute('aria-label', '生成第 ' + (index + 1) + ' 段，' + secondsText(scene.start) + '至' + secondsText(scene.end));
     line.append(span, button);
     return line;
   }));
