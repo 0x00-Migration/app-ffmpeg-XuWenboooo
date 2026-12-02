@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>FFmpeg 媒体工作台</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><h1><span>FFmpeg</span> 媒体工作台</h1></div>
+    <div class="local"><span aria-hidden="true"></span>本地媒体处理</div>
+  </header>
+  <main>
+    <div class="workspace">
+      <section class="preview panel" aria-labelledby="preview-heading">
+        <div class="section-head">
+          <h2 id="preview-heading">输出预览</h2>
+          <span class="preview-name" id="preview-name">暂无视频</span>
+        </div>
+        <div class="screen">
+          <video id="preview-video" aria-label="输出视频" preload="metadata" playsinline hidden></video>
+          <div class="empty" id="preview-empty">
+            <span class="preview-mark" aria-hidden="true"></span>
+            <p>转码或剪辑完成后可在此预览</p>
+          </div>
+        </div>
+        <div class="controls">
+          <button type="button" id="play-toggle" class="small" disabled>播放</button>
+          <input type="range" id="seek" aria-label="播放进度" min="0" max="1" step="0.01" value="0" disabled>
+          <span id="play-time" class="time">00:00 / 00:00</span>
+          <button type="button" id="mute-toggle" class="small" disabled>静音</button>
+        </div>
+        <p id="preview-error" class="error" role="alert" hidden></p>
+      </section>
+      <section class="panel source" aria-labelledby="source-heading">
+        <div class="section-head">
+          <h2 id="source-heading">源视频</h2>
+          <button id="pick" type="button" class="primary">选择视频</button>
+        </div>
+        <p id="filename" class="filename">尚未选择文件</p>
+        <dl>
+          <div><dt>时长</dt><dd id="duration">—</dd></div>
+          <div><dt>分辨率</dt><dd id="resolution">—</dd></div>
+          <div><dt>视频编码</dt><dd id="video-codec">—</dd></div>
+          <div><dt>音频编码</dt><dd id="audio-codec">—</dd></div>
+        </dl>
+        <div class="divider"></div>
+        <div class="section-head operations-head"><h2 id="actions-heading">媒体操作</h2></div>
+        <div class="action">
+          <div><h3>转换格式</h3><p>VP9 视频 · Opus 音频</p></div>
+          <button type="button" id="convert" disabled>转码为 WebM</button>
+        </div>
+        <form id="trim-form" class="action trim" novalidate>
+          <h3>按时间剪辑</h3>
+          <div class="trim-fields">
+            <label for="trim-start">开始时间（秒）<input type="number" id="trim-start" min="0" step="any" value="0" required disabled></label>
+            <label for="trim-end">结束时间（秒）<input type="number" id="trim-end" min="0" step="any" placeholder="—" required disabled></label>
+          </div>
+          <button type="submit" id="trim" disabled>生成片段</button>
+        </form>
+        <div class="action">
+          <div><h3>提取音轨</h3><p>MP3 · 192 kb/s</p></div>
+          <button type="button" id="audio" disabled>提取 MP3</button>
+        </div>
+      </section>
+      <section class="panel results" aria-labelledby="results-heading">
+        <div class="section-head">
+          <h2 id="results-heading">导出文件</h2>
+        </div>
+        <p id="results-empty" class="description">完成媒体操作后可保存文件。</p>
+        <ul class="output-list">
+          <li id="output-convert" hidden>
+            <div><strong id="output-name-convert"></strong><span id="output-meta-convert"></span></div>
+            <button type="button" id="preview-convert" class="small">预览 WebM</button>
+            <button type="button" id="save-convert" class="small">保存 WebM</button>
+          </li>
+          <li id="output-trim" hidden>
+            <div><strong id="output-name-trim"></strong><span id="output-meta-trim"></span></div>
+            <button type="button" id="preview-trim" class="small">预览片段</button>
+            <button type="button" id="save-trim" class="small">保存片段</button>
+          </li>
+          <li id="output-audio" hidden>
+            <div><strong id="output-name-audio"></strong><span id="output-meta-audio"></span></div>
+            <button type="button" id="save-audio" class="small">保存 MP3</button>
+          </li>
+        </ul>
+      </section>
+      <section class="panel task" aria-labelledby="task-heading">
+        <div class="section-head"><h2 id="task-heading">任务状态</h2><output id="progress-value" for="progress">0%</output></div>
+        <progress id="progress" value="0" max="100" aria-label="任务进度"></progress>
+        <p id="state" role="status" aria-label="工作台状态">请选择视频</p>
+        <p id="status-details" class="error" hidden></p>
+        <button type="button" id="cancel-job" class="small" hidden>取消任务</button>
+        <button type="button" id="cancel-import" class="small" hidden>取消导入</button>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

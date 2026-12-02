@@ -1,0 +1,36 @@
+{
+  "upstream": "FFmpeg",
+  "release": "8.1",
+  "tag": "n8.1",
+  "commit": "9047fa1b084f76b1b4d065af2d743df1b40dfb56",
+  "binaries": {
+    "ffmpeg": "ce3d345dc11c051b3f106e156f916159b295a944e3daf28f962b29f5f57e8040",
+    "ffprobe": "72d9881e2ff035524602ae9d8a24ab5ffb46493fdc36d9b1ea03d4d3df69ef2f"
+  },
+  "materials": {
+    "codec-sources.json": "1d06a3c1a81e3650a34b200bc75848e6a0392ec34e87b7143f48f344c700a976",
+    "ffmpeg-8.1.tar.xz.asc": "69623c59384d4e9a387c962722083403e528bb0c86ac89de4714da5b284e0adb",
+    "ffmpeg-release-key.asc": "590b1fb70181c56d37692fe3b2c498d6d07b91f42f3cfaf736b86e88f2eba74d",
+    "ffmpeg-signature.log": "6729a9977b2ef73ad0018563abdc4ce3804d68c5d7611ea84c3b38f297fc7e0f",
+    "licenses/ffmpeg-COPYING.GPLv2": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+    "licenses/ffmpeg-COPYING.LGPLv2.1": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
+    "licenses/ffmpeg-LICENSE.md": "2e1d16c72fd74e12063776371da757322f8b77589386532f4fd8634bde7de1af",
+    "licenses/libmp3lame-dev.copyright": "f0e4c5098ffedad31473eec38810c26409223858fb8d63dd7685bf225f96bc5d",
+    "licenses/libopus-dev.copyright": "893be2dfc7b9d827675d69c43e1f172a89ef10d3745ffd15a48514c08470cace",
+    "licenses/libvpx-dev.copyright": "d1a1b1f5d4545ebc7d4b9cad97569b0caf2ceb4f28e761d10642eb5cae46fdb4",
+    "rebuild-native.sh": "c10e344c85fd275f84e336b1a3df677d62a8dd207107ba0f9f57c471e211d74e",
+    "REBUILD.md": "431291efc46b9cc1a008b41a26dc7a61278ae5c28422d6a2ae4e6baeef8474ff",
+    "relink/ffmpeg-8.1-relink.tar.gz": "f5e6f78dd1d1b16c007c801b009abcee66bd41c95f18cf602a38d1d23fa211ba",
+    "relink/verification.json": "26a2f0deb92f7921768562838599e9e9153f8ed832e081f4c4b87082b37b98c7",
+    "sources/ffmpeg-8.1.tar.xz": "b072aed6871998cce9b36e7774033105ca29e33632be5b6347f3206898e0756a",
+    "sources/lame_3.100-6build1.debian.tar.xz": "49e2130db68031586cd42a1af23b0b0d722d0aeeebfce07f8b8e2adabf7cdc68",
+    "sources/lame_3.100-6build1.dsc": "5e3b3dad91b659e2b8cd7962f1978a5bd1fc3381d1dcb00823ca85292fcd8402",
+    "sources/lame_3.100.orig.tar.gz": "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e",
+    "sources/libvpx_1.14.0-1ubuntu2.3.debian.tar.xz": "9605b124232fe21980e2f1a4e7d86b2cedd0f72ac7961a02171eb90a7d762c34",
+    "sources/libvpx_1.14.0-1ubuntu2.3.dsc": "284e824d29a73ce6a19b3533ecbde9576bf9325add0b21f2764cb1b29f5aa167",
+    "sources/libvpx_1.14.0.orig.tar.xz": "11150687870e4c94479abafe5d1ed38790e68dc7bbe08880fd5fb55138e4c6f3",
+    "sources/opus_1.4-1build1.debian.tar.xz": "cea2249c7aa45747ef64e8a10ae5f3f40eb7e895e2acfff44dceaf453eed6da3",
+    "sources/opus_1.4-1build1.dsc": "873892e1f22d3297a79adbec277e53da490da249855ba1b69f19431d9ef806bf",
+    "sources/opus_1.4.orig.tar.gz": "c9b32b4253be5ae63d1ff16eea06b94b5f0f2951b7a02aceef58e3a3ce49c51f"
+  }
+}

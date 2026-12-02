@@ -1,14 +1,13 @@
 {
-  "name": "my-app",
+  "name": "ffmpeg-workbench-source",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.4.5",
   "scripts": {
-    "dev": "acdev dev",
-    "build": "acdev build",
-    "check": "acdev check"
+    "build": "python3 packaging/stage.py"
   },
-  "devDependencies": {
-    "@acde/api": "https://pkgs.dopame.ai/acdev/0.1.3/acde-api-0.1.3.tar.gz"
-  },
-  "packageManager": "bun@1.4.5"
+  "workspaces": [
+    "workbench/app"
+  ]
 }

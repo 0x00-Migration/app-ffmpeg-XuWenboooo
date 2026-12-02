@@ -1,0 +1,61 @@
+{
+  "libvpx": {
+    "version": "1.14.0-1ubuntu2.3",
+    "descriptor": "https://archive.ubuntu.com/ubuntu/pool/main/libv/libvpx/libvpx_1.14.0-1ubuntu2.3.dsc",
+    "sources": [
+      {
+        "name": "libvpx_1.14.0.orig.tar.xz",
+        "bytes": 4374856,
+        "sha256": "11150687870e4c94479abafe5d1ed38790e68dc7bbe08880fd5fb55138e4c6f3",
+        "url": "https://archive.ubuntu.com/ubuntu/pool/main/libv/libvpx/libvpx_1.14.0.orig.tar.xz"
+      },
+      {
+        "name": "libvpx_1.14.0-1ubuntu2.3.debian.tar.xz",
+        "bytes": 18964,
+        "sha256": "9605b124232fe21980e2f1a4e7d86b2cedd0f72ac7961a02171eb90a7d762c34",
+        "url": "https://archive.ubuntu.com/ubuntu/pool/main/libv/libvpx/libvpx_1.14.0-1ubuntu2.3.debian.tar.xz"
+      }
+    ],
+    "result": "VERIFIED_AGAINST_DSC",
+    "previous_attempt": "HTTPSConnectionPool(host='archive.ubuntu.com', port=443): Max retries exceeded with url: /ubuntu/pool/main/libv/libvpx/libvpx_1.14.0-1ubuntu2.3.debian.tar.xz (Caused by SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)')))"
+  },
+  "opus": {
+    "version": "1.4-1build1",
+    "descriptor": "https://archive.ubuntu.com/ubuntu/pool/main/o/opus/opus_1.4-1build1.dsc",
+    "sources": [
+      {
+        "name": "opus_1.4.orig.tar.gz",
+        "bytes": 1063408,
+        "sha256": "c9b32b4253be5ae63d1ff16eea06b94b5f0f2951b7a02aceef58e3a3ce49c51f",
+        "url": "https://archive.ubuntu.com/ubuntu/pool/main/o/opus/opus_1.4.orig.tar.gz"
+      },
+      {
+        "name": "opus_1.4-1build1.debian.tar.xz",
+        "bytes": 109268,
+        "sha256": "cea2249c7aa45747ef64e8a10ae5f3f40eb7e895e2acfff44dceaf453eed6da3",
+        "url": "https://archive.ubuntu.com/ubuntu/pool/main/o/opus/opus_1.4-1build1.debian.tar.xz"
+      }
+    ],
+    "result": "VERIFIED_AGAINST_DSC",
+    "previous_attempt": "HTTPSConnectionPool(host='archive.ubuntu.com', port=443): Max retries exceeded with url: /ubuntu/pool/main/o/opus/opus_1.4-1build1.dsc (Caused by SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)')))"
+  },
+  "lame": {
+    "version": "3.100-6build1",
+    "descriptor": "https://archive.ubuntu.com/ubuntu/pool/main/l/lame/lame_3.100-6build1.dsc",
+    "sources": [
+      {
+        "name": "lame_3.100.orig.tar.gz",
+        "bytes": 1524133,
+        "sha256": "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e",
+        "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/lame/lame_3.100.orig.tar.gz"
+      },
+      {
+        "name": "lame_3.100-6build1.debian.tar.xz",
+        "bytes": 13440,
+        "sha256": "49e2130db68031586cd42a1af23b0b0d722d0aeeebfce07f8b8e2adabf7cdc68",
+        "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/lame/lame_3.100-6build1.debian.tar.xz"
+      }
+    ],
+    "result": "VERIFIED_AGAINST_DSC"
+  }
+}

@@ -1,2 +1,7 @@
-node_modules/
-.acde/
+/.acde/
+/dist/
+/release/
+/node_modules/
+/workbench/dist/
+__pycache__/
+*.pyc

@@ -1,0 +1,10 @@
+{
+  "type": "app",
+  "id": "ffmpeg-workbench",
+  "label": "FFmpeg 媒体工作台",
+  "entry": "index.html",
+  "backend": {
+    "entry": "server.ts",
+    "files": ["vendor/bin/ffmpeg", "vendor/bin/ffprobe"]
+  }
+}

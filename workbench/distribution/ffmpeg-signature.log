@@ -1,0 +1,9 @@
+[GNUPG:] NEWSIG ffmpeg-devel@ffmpeg.org
+gpgv: Signature made Tue Mar 17 02:50:19 2026 CST
+gpgv:                using RSA key FCF986EA15E6E293A5644F10B4322F04D67658D8
+gpgv:                issuer "ffmpeg-devel@ffmpeg.org"
+[GNUPG:] KEY_CONSIDERED FCF986EA15E6E293A5644F10B4322F04D67658D8 0
+[GNUPG:] SIG_ID L0NnS70XXfznVGEvlk0aFQCibNU 2026-03-16 1773687019
+[GNUPG:] GOODSIG B4322F04D67658D8 FFmpeg release signing key <ffmpeg-devel@ffmpeg.org>
+gpgv: Good signature from "FFmpeg release signing key <ffmpeg-devel@ffmpeg.org>"
+[GNUPG:] VALIDSIG FCF986EA15E6E293A5644F10B4322F04D67658D8 2026-03-16 1773687019 0 4 0 1 10 00 FCF986EA15E6E293A5644F10B4322F04D67658D8
